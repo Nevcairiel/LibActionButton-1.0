@@ -29,7 +29,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ]]
 local MAJOR_VERSION = "LibActionButton-1.0"
-local MINOR_VERSION = 169
+local MINOR_VERSION = 170
 
 if not LibStub then error(MAJOR_VERSION .. " requires LibStub.") end
 local lib, oldversion = LibStub:NewLibrary(MAJOR_VERSION, MINOR_VERSION)
@@ -1952,27 +1952,33 @@ function Generic:UpdateAction(force)
 		self.action = self._state_type == "action" and action or 0
 		if self.action ~= 0 then
 			-- track button by its action
-			if ButtonsByAction[self.action] == nil then
-				ButtonsByAction[self.action] = {}
+			local buttons = ButtonsByAction[self.action]
+			if buttons == nil then
+				buttons = {}
+				ButtonsByAction[self.action] = buttons
 			end
-			ButtonsByAction[self.action][self] = true
+
+			-- enable range checks only once per action, to keep the calls balanced with the disable below
+			if next(buttons) == nil then
+				C_ActionBar.EnableActionRangeCheck(self.action, true)
+			end
+			buttons[self] = true
 
 			if self.config.actionButtonUI then
 				C_ActionBar.RegisterActionUIButton(self, self.action, self.cooldown)
 			else
 				C_ActionBar.UnregisterActionUIButton(self)
 			end
-
-			C_ActionBar.EnableActionRangeCheck(self.action, true)
 		else
 			C_ActionBar.UnregisterActionUIButton(self)
 		end
 
 		-- stop tracking under the previous action
-		if previousAction ~= self.action and ButtonsByAction[previousAction] then
-			ButtonsByAction[previousAction][self] = nil
+		local previousButtons = ButtonsByAction[previousAction]
+		if previousAction ~= self.action and previousButtons and previousButtons[self] then
+			previousButtons[self] = nil
 
-			if next(ButtonsByAction[previousAction]) == nil then
+			if next(previousButtons) == nil then
 				C_ActionBar.EnableActionRangeCheck(previousAction, false)
 			end
 		end
@@ -2109,6 +2115,8 @@ function Update(self)
 	UpdateAssistedCombatRotationFrame(self)
 
 	UpdatedAssistedHighlightFrame(self)
+
+	UpdateRangeIndicator(self, self:IsInRange())
 
 	if GameTooltip_GetOwnerForbidden() == self then
 		UpdateTooltip(self)
